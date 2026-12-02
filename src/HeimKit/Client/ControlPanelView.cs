@@ -34,6 +34,9 @@ public sealed partial class ControlPanelView : MonoBehaviour
     internal string SettingsSource = "", MenuShortcut = "", LocalConfigHelp = "";
     internal IReadOnlyList<Row> Rows = Array.Empty<Row>();
     internal bool CanEdit;
+    internal ClientSettings? Preferences;
+    internal bool ChoosingAttackKey;
+    internal Action? RefreshPreferences;
     internal bool TraceTameTravel;
     internal Action<bool>? SetTameTravelTrace;
     internal bool HeimDefenderTrace;
@@ -49,6 +52,8 @@ public sealed partial class ControlPanelView : MonoBehaviour
     private (string Module, string Key)? _grabbedSlider;
     private float _grabOffset;
     private string? _selected;
+    private static readonly string[] ClientCategories = { "General", "HeimDefender", "SharedMap", "TameControls", "TameTravel" };
+    private string _clientCategory = "General";
     private bool _clientSettings;
     private Vector2 _serverScrollPosition;
     private ControlPanelArtwork? _artwork;
@@ -99,6 +104,7 @@ public sealed partial class ControlPanelView : MonoBehaviour
     internal void ResetRows()
     {
         _selected = null;
+        _clientCategory = "General";
         _clientSettings = false;
         _serverScrollPosition = Vector2.zero;
         if (_canvas != null) _content.anchoredPosition = Vector2.zero;
@@ -282,9 +288,10 @@ public sealed partial class ControlPanelView : MonoBehaviour
     private void ShowScope(bool clientSettings)
     {
         if (_clientSettings == clientSettings && !_administration) return;
+        if (!_administration && !_clientSettings) _serverScrollPosition = _content.anchoredPosition;
         _administration = false;
         _target = null;
-        if (clientSettings) _serverScrollPosition = _content.anchoredPosition;
+        ChoosingAttackKey = false;
         _clientSettings = clientSettings;
         _scroll.StopMovement();
         _content.anchoredPosition = clientSettings ? Vector2.zero : _serverScrollPosition;
@@ -306,10 +313,10 @@ public sealed partial class ControlPanelView : MonoBehaviour
             ? "Ban and unban are unavailable because AllowAdminChanges is off on this server." : AdminMessage;
         _admin.gameObject.SetActive(!_clientSettings && AdminMessage.Length != 0);
         _footer.text = Footer;
-        _sidebar.gameObject.SetActive(!_clientSettings && !_administration);
-        _divider.gameObject.SetActive(!_clientSettings && !_administration);
+        _sidebar.gameObject.SetActive(!_administration);
+        _divider.gameObject.SetActive(!_administration);
 
-        var position = _clientSettings ? Vector2.zero : _content.anchoredPosition;
+        var position = _content.anchoredPosition;
         _visibleSliders.Clear();
         ClearRows(_content);
         if (_administration) AddModeration();
@@ -331,30 +338,60 @@ public sealed partial class ControlPanelView : MonoBehaviour
         if (selected == null && Rows.Count != 0) selected = Rows[0];
         _selected = selected?.Name;
 
-        foreach (var row in Rows)
-        {
-            var choice = Button(_navigation, row.Name, 0, () =>
-            {
-                _selected = row.Name;
-                _scroll.StopMovement();
-                _content.anchoredPosition = Vector2.zero;
-                Refresh();
-            }, ControlPanelArtwork.ButtonRole.Feature);
-            var size = choice.GetComponent<LayoutElement>();
-            size.minHeight = size.preferredHeight = 30;
-            var label = choice.GetComponentInChildren<TMP_Text>();
-            label.alignment = TextAlignmentOptions.MidlineLeft;
-            label.fontSize = 17;
-            label.rectTransform.offsetMin = new Vector2(43, 0);
-            AddFeatureIcon(choice.GetComponent<RectTransform>(), row.Name);
-            SetSelected(choice, row == selected);
-        }
+        foreach (var row in Rows) AddCategoryButton(row.Name, row == selected);
         if (selected != null) AddRow(selected);
+    }
+
+    private void AddCategoryButton(string name, bool selected)
+    {
+        var choice = Button(_navigation, name, 0, () =>
+        {
+            if (_clientSettings) _clientCategory = name;
+            else _selected = name;
+            ChoosingAttackKey = false;
+            _scroll.StopMovement();
+            _content.anchoredPosition = Vector2.zero;
+            Refresh();
+        }, ControlPanelArtwork.ButtonRole.Feature);
+        var size = choice.GetComponent<LayoutElement>();
+        size.minHeight = size.preferredHeight = 30;
+        var label = choice.GetComponentInChildren<TMP_Text>();
+        label.alignment = TextAlignmentOptions.MidlineLeft;
+        label.fontSize = 17;
+        label.rectTransform.offsetMin = new Vector2(43, 0);
+        AddFeatureIcon(choice.GetComponent<RectTransform>(), name);
+        SetSelected(choice, selected);
     }
 
     private void AddClientSettings()
     {
-        Label(_content, "General", 29).color = HighlightGold;
+        ClearRows(_navigation);
+        foreach (var name in ClientCategories) AddCategoryButton(name, name == _clientCategory);
+        Label(_content, _clientCategory, 29).color = HighlightGold;
+        switch (_clientCategory)
+        {
+            case "General":
+                AddGeneralPreferences();
+                break;
+            case "HeimDefender":
+                AddClientSwitch("Debug logging", HeimDefenderTrace, SetHeimDefenderTrace, "Record native Ballista targets and ammunition observed on this PC.");
+                break;
+            case "SharedMap":
+                AddClientSwitch("Automatic markers", MapMarkers, SetMapMarkers, "Show nearby discoveries without visiting a cartography table.");
+                AddClientSwitch("Debug logging", MapTrace, SetMapTrace, "Record marker delivery and personal-map reconciliation on this PC.");
+                break;
+            case "TameControls" when Preferences is { } prefs:
+                AddTameControlsPreferences(prefs);
+                break;
+            case "TameTravel":
+                AddClientSwitch("Debug logging", TraceTameTravel, SetTameTravelTrace,
+                    "Record local portal and dungeon trips and nearby animal IDs on this PC.");
+                break;
+        }
+    }
+
+    private void AddGeneralPreferences()
+    {
         var row = Rect("Menu shortcut", _content);
         Line(row);
         var label = Label(row, "Menu shortcut", 18);
@@ -371,14 +408,21 @@ public sealed partial class ControlPanelView : MonoBehaviour
         AddClientSwitch("Object interaction logging", TraceInteractions, SetInteractionTrace,
             "Record container actions immediately in this client's BepInEx log.");
 
-        Label(_content, "HeimDefender", 29).color = HighlightGold;
-        AddClientSwitch("Debug logging", HeimDefenderTrace, SetHeimDefenderTrace, "Record native Ballista targets and ammunition observed on this PC.");
-        Label(_content, "SharedMap", 29).color = HighlightGold;
-        AddClientSwitch("Automatic markers", MapMarkers, SetMapMarkers, "Show nearby discoveries without visiting a cartography table.");
-        AddClientSwitch("Debug logging", MapTrace, SetMapTrace, "Record marker delivery and personal-map reconciliation on this PC.");
-        Label(_content, "TameTravel", 29).color = HighlightGold;
-        AddClientSwitch("Debug logging", TraceTameTravel, SetTameTravelTrace,
-            "Record local portal and dungeon trips and nearby animal IDs on this PC.");
+    }
+
+    private void AddTameControlsPreferences(ClientSettings prefs)
+    {
+        AddClientSwitch("Pet follow toggle", prefs.Pet.Value, value => prefs.Pet.Value = value, "Pet an adult tame to follow or stay.");
+        AddClientSwitch("Directed attack", prefs.Attack.Value, value => prefs.Attack.Value = value, "Use the attack shortcut and extend your following asksvin’s defense range to 50 m.");
+        AddClientSwitch("Debug logging", prefs.TraceControls.Value, value => prefs.TraceControls.Value = value, "Trace local tame orders.");
+        var shortcut = Rect("Attack shortcut", _content);
+        Line(shortcut);
+        Button(shortcut, ChoosingAttackKey ? "Press a key" : "Attack key: " + prefs.AttackKey.Value, 190,
+            () => { ChoosingAttackKey = true; RefreshPreferences?.Invoke(); }, ControlPanelArtwork.ButtonRole.Feature);
+        Button(shortcut, "Clear", 90, () => { ChoosingAttackKey = false; prefs.AttackKey.Value = KeyCode.None; RefreshPreferences?.Invoke(); },
+            ControlPanelArtwork.ButtonRole.Feature);
+        var conflict = Features.TameControls.TameControlsClient.KeyConflict(prefs.AttackKey.Value, prefs.MenuKey.Value);
+        if (conflict != null) Notice(_content, "Shortcut also bound to " + conflict + ". Rebind either action to use it.");
     }
 
     private void AddClientSwitch(string label, bool enabled, Action<bool>? save, string description)

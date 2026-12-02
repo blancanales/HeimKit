@@ -28,6 +28,7 @@ internal static class GameplayModules
         host.Register(() => new DoorKeeper(config, logger, players), "DoorKeeper");
         host.Register(() => new ForestRenewal(config, logger, players), "ForestRenewal");
         host.Register(() => new SeaSalvage(config, logger, players), "SeaSalvage");
+        host.Register(() => new Features.TameControls.TameControls(config, logger, players), "TameControls");
         host.Register(() => new TameTravel(config, logger, players), "TameTravel");
         host.Register(() => new HeimMender(config, logger, players), "HeimMender");
         host.Register(() => new StationSupply(config, logger, players), "StationSupply");

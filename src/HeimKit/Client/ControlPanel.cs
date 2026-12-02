@@ -29,6 +29,8 @@ internal sealed class ControlPanel : IDisposable
     {
         _settings = settings; _link = link; _version = version; _log = log;
         _view = owner.AddComponent<ControlPanelView>();
+        _view.Preferences = settings;
+        _view.RefreshPreferences = QueueRefresh;
         _view.Moderate = _link.Moderate;
         _link.ModerationCleared += _view.ClearModeration;
         _view.Click = entry => _link.Set(entry, Time.unscaledTime);
@@ -57,6 +59,18 @@ internal sealed class ControlPanel : IDisposable
         var key = _settings.MenuKey.Value;
         if (_open)
         {
+            if (_view.ChoosingAttackKey)
+            {
+                if (ZInput.GetKeyDown(KeyCode.Escape, false)) { _view.ChoosingAttackKey = false; QueueRefresh(); return; }
+                foreach (var code in Features.TameControls.TameControlsClient.ShortcutKeys)
+                {
+                    if (!ZInput.GetKeyDown(code, false)) continue;
+                    _settings.AttackKey.Value = code;
+                    _view.ChoosingAttackKey = false;
+                    QueueRefresh();
+                    return;
+                }
+            }
             bool escape = ZInput.GetKeyDown(KeyCode.Escape, false);
             if (escape) _escapeFrame = Time.frameCount;
             if (_link.State == LinkState.NotInWorld || Player.m_localPlayer == null || NativeUiOpen() ||
@@ -93,6 +107,7 @@ internal sealed class ControlPanel : IDisposable
         Refresh();
     }
 
+    internal static bool GameplayBlocked => _open || NativeUiOpen();
     private static bool NativeUiOpen() =>
         global::Console.IsVisible() || TextInput.IsVisible() || Minimap.InTextInput() || Minimap.IsOpen() ||
         InventoryGui.IsVisible() || Menu.IsVisible() || Menu.IsActive() || Hud.IsPieceSelectionVisible() ||
@@ -177,6 +192,7 @@ internal sealed class ControlPanel : IDisposable
 
     private void Close()
     {
+        _view.ChoosingAttackKey = false;
         _open = false;
         RestoreReticle();
         _view.Close();

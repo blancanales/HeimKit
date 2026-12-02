@@ -69,6 +69,12 @@ internal sealed class TameTravelController : IDisposable
         {
             if (_current != null) throw new InvalidOperationException("TameTravel traversal observer is already active.");
             _current = this;
+            TameOrders.TravelPet = _commands.Pet;
+            TameOrders.TravelBusy = id => _reserved.Contains(id) || _following.ChangingOwners(id) || _stops.Stopping(id) ||
+                (_commands.Bindings.TryGetValue(id, out var binding) && binding.Pending);
+            TameOrders.TravelFollower = (id, character) => _commands.Bindings.TryGetValue(id, out var binding) &&
+                !binding.Pending && binding.Character == character && binding.Order == TameOrder.Follow;
+
             _hooks.Patch(AccessTools.Method(typeof(Player), "TeleportTo"), prefix: new HarmonyMethod(typeof(TameTravelController), nameof(CompetingTeleport)));
             _hooks.Patch(AccessTools.Method(typeof(Chat), "TeleportPlayer"), prefix: new HarmonyMethod(typeof(TameTravelController), nameof(AdministrativeTeleport)));
             _packets = IncomingPackets.RegisterData<(ZNetPeer? Peer, ZDO? Actor, uint Revision, int Emote)>(BeginData, AfterPlayerData, failed: _fail);
@@ -78,7 +84,7 @@ internal sealed class TameTravelController : IDisposable
         }
         catch
         {
-            if (ReferenceEquals(_current, this)) _current = null;
+            if (ReferenceEquals(_current, this)) { _current = null; TameOrders.TravelPet = null; TameOrders.TravelBusy = null; TameOrders.TravelFollower = null; }
             ModuleCleanup.Run(log, "TameTravel", () => _packets?.Dispose(), () => _hooks.UnpatchSelf(), () => _localActions?.Dispose(), () => GuestSummons?.Dispose(), () => _following.Dispose(), () => _placement.Dispose(), () => _authority.Dispose());
             throw;
         }
@@ -158,7 +164,7 @@ internal sealed class TameTravelController : IDisposable
                     if (now - observation.Time > 2) Cancel(sample, now, "stale_position_observation", observation.Position);
                     else UpdateJourney(sample, observation.Position, observation.Time, now, fresh: true);
                 }
-                else if (!_holdNewWork && (bindings.Count > 0 || observation.Time <= sample.WolfApproachUntil || sample.PendingPortal != null))
+                else if (!_holdNewWork && (bindings.Count > 0 || observation.Time <= sample.FollowerApproachUntil || sample.PendingPortal != null))
                 {
                     if (sample.PendingPortal != null && ResolvePortal(sample, observation, now, bindings))
                     { sample.Position = observation.Position; sample.Time = observation.Time; continue; }
@@ -237,7 +243,7 @@ internal sealed class TameTravelController : IDisposable
     private void TryEnter(PlayerSample sample, ZDO actor, PositionObservation observation, float now, List<FollowBinding> bindings, ref List<ZDO>? records, ref bool queried, bool pointOnly)
     {
         // New consent must not authorize a previously queued approach retrospectively.
-        if (observation.Time > sample.WolfApproachUntil && !HasConsent(bindings, observation.Time)) return;
+        if (observation.Time > sample.FollowerApproachUntil && !HasConsent(bindings, observation.Time)) return;
         var position = observation.Position;
         if (!queried)
         {
@@ -324,47 +330,47 @@ internal sealed class TameTravelController : IDisposable
             _reserved.Add(b.Animal);
             if (b.Order == TameOrder.Wait) _commands.Bindings.Remove(b.Animal);
         }
-        CollectNativeWolves(journey, position, range);
+        CollectNativeFollowers(journey, position, range);
         if (journey.Followers.Count > 0)
         {
             sample.Journey = journey; _diagnostics.Entry(journey, mode);
             TameTravelCommands.Feedback(sample.Traveller, "Portal trip detected; move clear and stay within 48 metres of the destination exit until animal arrival is confirmed.");
         }
     }
-    private void CollectNativeWolves(PortalJourney journey, Vector3 playerPosition, float range)
+    private void CollectNativeFollowers(PortalJourney journey, Vector3 playerPosition, float range)
     {
-        var nearby = TameTravelRules.Nearby(journey.SourcePosition, static (z, _) => z.GetPrefab() == TameTravelRules.AdultWolf);
+        var nearby = TameTravelRules.Nearby(journey.SourcePosition, static (z, _) => TameOrders.Adult(z) && z.GetBool(ZDOVars.s_tamed));
         if (nearby == null)
         {
-            if (_diagnostics.SelectionEnabled) _diagnostics.Traversal(journey.Traveller, "wolf_entry", "scope_over_capacity", journey.Source);
+            if (_diagnostics.SelectionEnabled) _diagnostics.Traversal(journey.Traveller, "native_follower_entry", "scope_over_capacity", journey.Source);
             return;
         }
-        foreach (var wolf in nearby)
+        foreach (var animal in nearby)
         {
             if (journey.Followers.Count >= _settings.MaxFollowersPerTraversal.Value || _reserved.Count >= 512) break;
-            if (journey.Waiting.Contains(wolf.m_uid) || _commands.Bindings.ContainsKey(wolf.m_uid)) continue;
-            string? reason = _rules.AnimalRejection(wolf);
-            if (reason == null && wolf.GetString(ZDOVars.s_follow) != journey.Name) reason = "follow_target_mismatch";
-            if (reason == null && _stops.Stopping(wolf.m_uid)) reason = "stop_pending";
-            if (reason == null && (_reserved.Contains(wolf.m_uid) || _authority.Contains(wolf.m_uid))) reason = "animal_handoff_busy";
-            if (reason == null && (wolf.GetPosition() - playerPosition).sqrMagnitude > range * range) reason = "animal_outside_player_range";
-            if (reason == null && (wolf.GetPosition() - journey.SourcePosition).sqrMagnitude > range * range) reason = "animal_outside_portal_range";
+            if (journey.Waiting.Contains(animal.m_uid) || _commands.Bindings.ContainsKey(animal.m_uid)) continue;
+            string? reason = _rules.AnimalRejection(animal);
+            if (reason == null && animal.GetString(ZDOVars.s_follow) != journey.Name) reason = "follow_target_mismatch";
+            if (reason == null && _stops.Stopping(animal.m_uid)) reason = "stop_pending";
+            if (reason == null && (_reserved.Contains(animal.m_uid) || _authority.Contains(animal.m_uid))) reason = "animal_handoff_busy";
+            if (reason == null && (animal.GetPosition() - playerPosition).sqrMagnitude > range * range) reason = "animal_outside_player_range";
+            if (reason == null && (animal.GetPosition() - journey.SourcePosition).sqrMagnitude > range * range) reason = "animal_outside_portal_range";
             if (_diagnostics.SelectionEnabled)
-                _diagnostics.Traversal(journey.Traveller, "wolf_entry", reason ?? "native_follow_confirmed", journey.Source, wolf.m_uid,
-                    fields: new (string, object?)[] { ("following", wolf.GetString(ZDOVars.s_follow)), ("owner", wolf.GetOwner()) });
+                _diagnostics.Traversal(journey.Traveller, "native_follower_entry", reason ?? "native_follow_confirmed", journey.Source, animal.m_uid,
+                    fields: new (string, object?)[] { ("following", animal.GetString(ZDOVars.s_follow)), ("owner", animal.GetOwner()) });
             if (reason != null) continue;
-            journey.NativeWolves.Add(wolf.m_uid);
-            journey.Followers.Enqueue(wolf.m_uid);
-            _reserved.Add(wolf.m_uid);
+            journey.NativeFollowers.Add(animal.m_uid);
+            journey.Followers.Enqueue(animal.m_uid);
+            _reserved.Add(animal.m_uid);
         }
     }
 
-    private bool PortalFollowAuthorized(PortalJourney journey, ZDO wolfOrTame)
+    private bool PortalFollowAuthorized(PortalJourney journey, ZDO animal)
     {
-        var id = wolfOrTame.m_uid;
+        var id = animal.m_uid;
         if (_commands.FollowingAuthorized(id, journey.Traveller, journey.Character, journey.Name)) return true;
-        return journey.NativeWolves.Contains(id) && wolfOrTame.GetPrefab() == TameTravelRules.AdultWolf &&
-            !_commands.Bindings.ContainsKey(id) && !_stops.Stopping(id) && wolfOrTame.GetString(ZDOVars.s_follow) == journey.Name;
+        return journey.NativeFollowers.Contains(id) && _rules.Animal(animal) &&
+            !_commands.Bindings.ContainsKey(id) && !_stops.Stopping(id) && animal.GetString(ZDOVars.s_follow) == journey.Name;
     }
 
     internal static string? PortalPairRejection(ZDO source, out ZDO? destination)
@@ -561,7 +567,7 @@ internal sealed class TameTravelController : IDisposable
         if (confirmed)
         {
             t.Journey.Confirmed++;
-            if (t.FollowContinues && !t.Journey.NativeWolves.Contains(t.Id)) _following.Command(t.Journey.Traveller, t.Record, TameOrder.Follow);
+            if (t.FollowContinues && !t.Journey.NativeFollowers.Contains(t.Id)) _following.Command(t.Journey.Traveller, t.Record, TameOrder.Follow);
         }
         _diagnostics.Transfer(t, confirmed, snapshot);
     }
@@ -619,6 +625,7 @@ internal sealed class TameTravelController : IDisposable
         if (_messagesSeen.ContainsKey(key) || _messagesSeen.Count >= 1024) return;
         _messagesSeen.Add(key, now);
         if (!_samples.TryGetValue(peer.m_uid, out var sample) || !sample.Traveller.Matches(peer) || now - sample.CommandTime < 1) return;
+        if (!TameOrders.TryStart(sample.Character, now)) return;
         sample.CommandTime = now;
         try { _commands.Observe(peer, target, method, parameters, now); }
         catch (EndOfStreamException) { /* Malformed command is not consent; native handling remains independent. */ }
@@ -650,6 +657,7 @@ internal sealed class TameTravelController : IDisposable
         float now = Time.unscaledTime;
         var sample = LocalSample(host, now);
         if (now - sample.CommandTime < 1) return;
+        if (!TameOrders.TryStart(sample.Character, now)) return;
         sample.CommandTime = now;
         _commands.Request(host, order, now);
     }
@@ -735,8 +743,8 @@ internal sealed class TameTravelController : IDisposable
         var peer = state.Peer; var actor = state.Actor;
         if (peer == null || actor == null || !actor.IsValid() || actor.DataRevision <= state.Revision ||
             actor.m_uid != peer.m_characterID || actor.GetOwner() != peer.m_uid || !ReferenceEquals(ZDOMan.instance.GetZDO(peer.m_characterID), actor)) return;
-        _samples.TryGetValue(peer.m_uid, out var wolfSample);
-        GuestSummons?.Observe(peer, actor, Time.unscaledTime, !_holdNewWork, wolfSample);
+        _samples.TryGetValue(peer.m_uid, out var followerSample);
+        GuestSummons?.Observe(peer, actor, Time.unscaledTime, !_holdNewWork, followerSample);
         int emote = actor.GetInt(ZDOVars.s_emoteID);
         string command = actor.GetString(ZDOVars.s_emote);
         bool recognized = TameTravelCommandRules.Emote(command, out _);
@@ -749,7 +757,7 @@ internal sealed class TameTravelController : IDisposable
         { if (emote != state.Emote && recognized) _diagnostics.Command(peer, "rejected", command, "player_sample_unavailable", emote); return; }
         if (!sample.PlayerDataObserved)
         { sample.PlayerDataObserved = true; _diagnostics.Command(peer, "player_data_applied", command, counter: emote); }
-        bool watching = sample.Journey != null || sample.PendingPortal != null || Time.unscaledTime <= sample.WolfApproachUntil;
+        bool watching = sample.Journey != null || sample.PendingPortal != null || Time.unscaledTime <= sample.FollowerApproachUntil;
         if (!watching) foreach (var binding in _commands.Bindings.Values)
             if (binding.Traveller.Matches(peer) && binding.Character == sample.Character) { watching = true; break; }
         if (!Character.InInterior(actor.GetPosition()) && (watching || emote > sample.Emote && TameTravelCommandRules.Emote(command, out _)))
@@ -760,6 +768,7 @@ internal sealed class TameTravelController : IDisposable
         float now = Time.unscaledTime;
         if (!TameTravelCommandRules.Emote(command, out var order)) return;
         if (now - sample.CommandTime < 1) { _diagnostics.Command(peer, "rejected", command, "command_rate_limited", emote); return; }
+        if (!TameOrders.TryStart(sample.Character, now)) return;
         sample.CommandTime = now;
         _commands.Request(peer, order, now);
     }
@@ -769,7 +778,7 @@ internal sealed class TameTravelController : IDisposable
         var errors = new List<Exception>();
         foreach (Action step in new Action[] { () => _messages.Dispose(), () => _packets?.Dispose(), () => _hooks.UnpatchSelf(), () => _localActions?.Dispose(), () => GuestSummons?.Dispose(), ClearJourneys, () => _commands.ClearForShutdown(), () => _stops.ClearPendingForShutdown(), () => _following.Dispose(), () => _authority.Dispose(), () => _placement.Dispose() })
             try { step(); } catch (Exception error) { errors.Add(error); }
-        if (ReferenceEquals(_current, this)) _current = null;
+        if (ReferenceEquals(_current, this)) { _current = null; TameOrders.TravelPet = null; TameOrders.TravelBusy = null; TameOrders.TravelFollower = null; }
         _samples.Clear(); _commands.Bindings.Clear(); _reserved.Clear(); _messagesSeen.Clear(); _transfers.Clear();
         if (errors.Count > 0) throw new AggregateException("TameTravel cleanup failed.", errors);
     }

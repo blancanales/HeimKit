@@ -108,6 +108,8 @@ internal sealed partial class ControlServer : IDisposable
             hooks.Patch(target, postfix: new HarmonyMethod(typeof(ControlServer), nameof(RegisterIdentification)));
             _identificationHooks = hooks;
             _identification = this;
+            if (ZNet.instance != null)
+                foreach (var existing in ZNet.instance.GetPeers()) RegisterIdentification(existing);
         }
         catch { hooks.UnpatchSelf(); throw; }
     }
@@ -115,6 +117,15 @@ internal sealed partial class ControlServer : IDisposable
     private static void RegisterIdentification(ZNetPeer peer)
     {
         if (_identification == null) return;
+        float nextProbe = 0;
+        peer.m_rpc.Register<ZPackage>(ControlProtocol.GameplayProbe, (rpc, payload) =>
+        {
+            if (_identification == null || !ReferenceEquals(peer.m_rpc, rpc) || !peer.IsReady() || payload.Size() != 0) return;
+            float now = UnityEngine.Time.unscaledTime;
+            if (now < nextProbe) return;
+            nextProbe = now + 2;
+            rpc.Invoke(ControlProtocol.GameplayHost, new ZPackage());
+        });
         peer.m_rpc.Register<ZPackage>(ControlProtocol.Identify, (rpc, payload) => _identification?.Identify(peer, rpc, payload));
     }
 

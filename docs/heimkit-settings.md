@@ -66,6 +66,7 @@ Every feature has **Enabled** and **Debug logging** switches. The table lists th
 | [SeaSalvage](features/sea-salvage.md) | Common switches only | Salvage delay (seconds) |
 | [SharedMap](features/shared-map.md) | Portal markers, Resource markers, Discover resources in explored areas, Remove depleted resources, Dungeon markers, Discover dungeons in explored areas, Allow player map writes, Share pin checkmarks, Dungeon loot progress, Runestone markers, Spawner markers, Dvergr guard tower markers, Dvergr lighthouse markers, Dvergr excavation markers, Fuling village markers, Other structure markers | Portal grouping distance (metres) |
 | [StationSupply](features/station-supply.md) | Smelters, Charcoal kilns, Blast furnaces, Windmills, Spinning wheels, Eitr refineries, Frigid Kilns, Shield generators, Fermenters, Obliterators | Items per visit |
+| [TameControls](features/tame-controls.md) | Pet follow toggle, Directed attack | — |
 | [TameTravel](features/tame-travel.md) | Dead Raiser summon travel, Follow spacing | Maximum tames per portal trip |
 | [WeatherGuard](features/weather-guard.md) | Rain protection, Underwater protection | None |
 
@@ -73,12 +74,15 @@ For example, to give players longer to pass through an open door, select **DoorK
 
 ## Preferences in Client Settings
 
+Choose a category in the illustrated sidebar to open its local settings. General contains the menu shortcut and object interaction logging.
+
 ![Client Settings showing the F7 menu shortcut and separate switches for object interaction logging and TameTravel debug logging](images/heimkit-settings-client.png)
 
 A gold checkmark means the option is on. Click the box to change it immediately. These preferences follow your Windows game installation or mod manager profile across worlds. You can use them as a guest, including when the host's gameplay settings are read-only.
 
 | Control | How to use it |
 | --- | --- |
+| **TameControls** | Pet follow toggle, Directed attack (Y orders and 50 m asksvin defense), Attack key (default Y), Clear and Debug logging. |
 | **TameTravel → Debug logging** | Off by default. Records local travel and animal observations on this PC immediately. |
 | **Object interaction logging** | Off by default. Click the switch to start or stop recording container interactions on this PC during play. |
 | **SharedMap → Automatic markers** | Show nearby discoveries on your map. Defaults on. |
@@ -92,7 +96,7 @@ In **F7 → Client Settings → TameTravel**, turn on **Debug logging**. It pers
 
 ## Record client interactions
 
-Turn on **F7 → Client Settings → Object interaction logging** on the affected player's installation. The setting applies immediately and persists in `heimkit.client.cfg`. Look for `[interaction]` in `BepInEx/LogOutput.log` in that game installation or profile. The default BepInEx disk log levels work as they are. If BepInEx disk logging is fully disabled, HeimKit writes to `BepInEx/HeimKit-interactions.log`. The same switch on the owning client records when its open-request handler starts and finishes.
+Turn on **F7 → Client Settings → General → Object interaction logging** on the affected player's installation. The setting applies immediately and persists in `heimkit.client.cfg`. Look for `[interaction]` in `BepInEx/LogOutput.log` in that game installation or profile. The default BepInEx disk log levels work as they are. If BepInEx disk logging is fully disabled, HeimKit writes to `BepInEx/HeimKit-interactions.log`. The same switch on the owning client records when its open-request handler starts and finishes.
 
 On the host, enable the [server interaction trace](server-setup.md#diagnostics). Match the object ID and requester across logs, using timestamps to distinguish repeated attempts. See [observation limits](limitations.md#server-observations-and-logs).
 

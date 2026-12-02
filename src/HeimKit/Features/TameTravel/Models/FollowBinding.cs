@@ -16,6 +16,7 @@ internal sealed class FollowBinding
     public float Consent;
     public float Requested;
     public bool Pending;
+    public bool FromPet;
     public bool CommandSent = true;
     public bool AwaitingEarlierFollow;
     public string ReclaimName = "";

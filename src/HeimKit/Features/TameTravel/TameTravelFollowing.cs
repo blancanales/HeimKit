@@ -62,7 +62,10 @@ internal sealed class TameTravelFollowing : IDisposable
             if (_current != null) throw new InvalidOperationException("TameTravel following is already active.");
             _current = this;
             if (settings.FollowSpacingEnabled.Value)
+            {
                 _hooks.Patch(NativeMethod("Follow", typeof(GameObject), typeof(float)), prefix: new HarmonyMethod(typeof(TameTravelFollowing), nameof(Follow)));
+                TameOrders.HostFollowStopMeters = settings.FollowStopDistanceMeters.Value;
+            }
         }
         catch { if (ReferenceEquals(_current, this)) _current = null; _hooks.UnpatchSelf(); _context.Dispose(); throw; }
     }
@@ -222,14 +225,16 @@ internal sealed class TameTravelFollowing : IDisposable
     private static bool Follow(BaseAI __instance, GameObject go, float dt)
     {
         var c = _current;
-        if (c == null || c._disposed || c._sessions.Count == 0) return true;
+        if (c == null || c._disposed) return true;
         try { return c.Apply(__instance, go, dt); }
         catch (Exception error) { c._fail(error); return false; }
     }
     private bool Apply(BaseAI ai, GameObject target, float dt)
     {
         var z = ai.GetComponent<ZNetView>()?.GetZDO();
-        if (z == null || !_sessions.TryGetValue(z.m_uid, out var s) || !_authority.RunningFollow(z.m_uid)) return true;
+        if (z == null || !_sessions.TryGetValue(z.m_uid, out var s))
+            return TameOrders.AllowNativeFollow(ai, target, TameOrders.HostFollowStopMeters);
+        if (!_authority.RunningFollow(z.m_uid)) return true;
         if (target == null || target.GetComponent<ZNetView>()?.GetZDO()?.m_uid != s.Lease.Journey.Character || !Valid(s, out _) ||
             Time.unscaledTime - s.ContextAt > 3 || (ai.transform.position - s.ContextPosition).sqrMagnitude > 16 * 16)
         { ai.StopMoving(); _authority.PauseFollow(s.Lease); return false; }
@@ -275,7 +280,11 @@ internal sealed class TameTravelFollowing : IDisposable
     public void Dispose()
     {
         if (_disposed) return; _disposed = true;
-        if (ReferenceEquals(_current, this)) _current = null;
+        if (ReferenceEquals(_current, this))
+        {
+            _current = null;
+            TameOrders.HostFollowStopMeters = 0;
+        }
         var errors = new List<Exception>();
         foreach (var id in _sessions.Keys.ToArray()) try { Stop(id, "controller_stopped"); } catch (Exception error) { errors.Add(error); }
         _lapsed.Clear();

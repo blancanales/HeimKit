@@ -11,6 +11,7 @@ internal sealed class ClientHost : IDisposable
     private readonly LocalWorldRuntime _local;
     private readonly ClientModuleHost _modules;
     private readonly ControlPanel _panel;
+    private readonly Features.TameControls.TameControlsClient _tames;
     private readonly ClientTameTravelDiagnostics _travel;
     private readonly Features.HeimDefender.HeimDefenderClientDiagnostics _heimDefender;
     private readonly Features.SharedMap.SharedMapClient _map;
@@ -24,6 +25,7 @@ internal sealed class ClientHost : IDisposable
         _local = new LocalWorldRuntime(configDirectory, version, log);
         _link = new ClientLink(version, log, _local);
         _modules = new ClientModuleHost(settings, _link, log);
+        _tames = new(settings, _link, log);
         _panel = new ControlPanel(owner, settings, _link, version, log);
         _heimDefender = new(settings.TraceHeimDefender,log);
         _map = new(settings, _link, log);
@@ -38,9 +40,10 @@ internal sealed class ClientHost : IDisposable
         if (_modules.HasModules) _modules.Tick(now);
         _map.Tick(now);
         _travel.Tick(now);
+        _tames.Tick(now);
         _panel.Tick(now);
     }
 
     public void Dispose() =>
-        ModuleCleanup.Run(_log, "HeimKit", _map.Dispose, _heimDefender.Dispose, _travel.Dispose, _interactions.Dispose, _panel.Dispose, _modules.Dispose, _link.Dispose, _local.Dispose);
+        ModuleCleanup.Run(_log, "HeimKit", _tames.Dispose, _map.Dispose, _heimDefender.Dispose, _travel.Dispose, _interactions.Dispose, _panel.Dispose, _modules.Dispose, _link.Dispose, _local.Dispose);
 }

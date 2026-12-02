@@ -125,6 +125,25 @@ internal sealed class TameTravelCommands
         if (_reserved(selected.m_uid)) { Reject(peer, "animal_handoff_busy", "That animal is changing ownership; wait for its result."); return; }
         Apply(peer, selected, order, now);
     }
+    internal bool Pet(Player? player, ZNetPeer? peer, ZDO animal)
+    {
+        TameTravelActor actor;
+        if (peer != null) actor = peer;
+        else if (!TameTravelActor.TryLocal(player, out actor)) return false;
+        if (_rules.ActorRejection(actor, out _, true) != null || _rules.AnimalRejection(animal, true) != null ||
+            _reserved(animal.m_uid) || _stops?.Contains(animal.m_uid) == true) return false;
+        if (Bindings.TryGetValue(animal.m_uid, out var binding) &&
+            (binding.Pending || !binding.Traveller.Matches(actor) || binding.Character != actor.Character)) return false;
+        var follow = animal.GetString(ZDOVars.s_follow);
+        if (follow.Length == 0) Apply(actor, animal, TameOrder.Follow, Time.unscaledTime);
+        else if (follow == actor.Name) QueueStop(actor, animal, Time.unscaledTime);
+        else return false;
+        if (!Bindings.TryGetValue(animal.m_uid, out var applied) || !applied.Traveller.Matches(actor) ||
+            applied.Character != actor.Character || applied.Order != (follow.Length == 0 ? TameOrder.Follow : TameOrder.Stay)) return false;
+        applied.FromPet = true;
+        return true;
+    }
+
     private bool StopAssociated(TameTravelActor peer, ZDO animal)
     {
         bool bound = Bindings.TryGetValue(animal.m_uid, out var binding) && binding.Traveller.Matches(peer) && binding.Character == peer.Character;
@@ -133,7 +152,7 @@ internal sealed class TameTravelCommands
     }
     private void Apply(TameTravelActor peer, ZDO selected, TameOrder order, float now)
     {
-        if (_stops?.Contains(selected.m_uid) == true)
+        if (_stops?.Contains(selected.m_uid) == true || TameOrders.PetCommands?.Pending(selected.m_uid) == true)
         { Reject(peer, "stop_pending", "Waiting for the animal's stop handshake to finish."); return; }
         bool associated = Bindings.TryGetValue(selected.m_uid, out var existing) && existing.Traveller.Matches(peer) && existing.Character == peer.Character;
         if (existing != null && !associated)
@@ -170,7 +189,7 @@ internal sealed class TameTravelCommands
         long owner = selected.GetOwner();
         if (owner == 0) { Reject(peer, "owner_unassigned", "Animal ownership is not ready; try again shortly."); return; }
         if (!Bind(peer, selected, now, pending: true, order)) return;
-        ZRoutedRpc.instance.InvokeRoutedRPC(owner, selected.m_uid, "Command", peer.Character, false);
+        TameOrders.Send(owner, selected.m_uid, peer.Character);
         _diagnostics.Command(peer, "native_toggle_sent", order.ToString(), animal: selected.m_uid);
     }
     private bool Bind(TameTravelActor peer, ZDO animal, float now, bool pending, TameOrder order)
@@ -222,7 +241,7 @@ internal sealed class TameTravelCommands
                 {
                     b.ReclaimName = ""; b.Requested = now;
                     if (b.Order == TameOrder.Follow) TameTravelFollowState.Mark(animal, b.Name);
-                    else { b.Pending = false; Result(b.Traveller, animal, b.Order); Bindings.Remove(pair.Key); }
+                    else { b.Pending = false; Result(b.Traveller, animal, b.Order, b.FromPet); Bindings.Remove(pair.Key); }
                 }
                 else if (now - b.Requested > 15)
                 { Bindings.Remove(pair.Key); Reject(b.Traveller, "reclaim_stop_timeout", "The old following could not be cleared; follow was not started.", failed: true); }
@@ -232,7 +251,7 @@ internal sealed class TameTravelCommands
             {
                 if (!_stops.Contains(pair.Key) && _reserved(pair.Key)) continue;
                 if (_stops.TryStop(animal, b.Name, now))
-                { b.Pending = false; Result(b.Traveller, animal, b.Order); if (b.Order == TameOrder.Stay) Bindings.Remove(pair.Key); }
+                { b.Pending = false; Result(b.Traveller, animal, b.Order, b.FromPet); if (b.Order == TameOrder.Stay) Bindings.Remove(pair.Key); }
                 else if (now - b.Requested > 15)
                 { Bindings.Remove(pair.Key); Reject(b.Traveller, "stop_handshake_timeout", "Stay could not be confirmed; retry /nonono.", failed: true); }
                 continue;
@@ -263,14 +282,14 @@ internal sealed class TameTravelCommands
                             if (now - b.Requested > 5) { Bindings.Remove(pair.Key); Reject(b.Traveller, "stop_owner_unavailable", "Portal travel cancelled, but stay could not be confirmed; try /nonono again.", failed: true); }
                             continue;
                         }
-                        ZRoutedRpc.instance.InvokeRoutedRPC(owner, pair.Key, "Command", b.Character, false);
+                        TameOrders.Send(owner, pair.Key, b.Character);
                         b.CommandSent = true; b.Requested = now;
                         _diagnostics.Command(b.Traveller, "native_toggle_sent", b.Order.ToString(), animal: pair.Key);
                         continue;
                     }
                 }
                 if (follow == TameTravelCommandRules.ExpectedFollow(b.Order, b.Name))
-                { b.Pending = false; Result(b.Traveller, animal, b.Order); if (b.Order == TameOrder.Stay) Bindings.Remove(pair.Key); }
+                { b.Pending = false; Result(b.Traveller, animal, b.Order, b.FromPet); if (b.Order == TameOrder.Stay) Bindings.Remove(pair.Key); }
                 else if (now - b.Requested > 5) { Bindings.Remove(pair.Key); Reject(b.Traveller, "native_command_timeout", "Animal command was not confirmed; no toggle was retried.", failed: true); }
             }
             else if (!TameTravelCommandRules.ConsentValid(b.Order, follow, b.Name)) RemoveBinding(pair.Key, b, "follow_state_changed", now, animal);
@@ -293,16 +312,20 @@ internal sealed class TameTravelCommands
         foreach (var binding in Bindings.Values)
         {
             var animal = ZDOMan.instance.GetZDO(binding.Animal);
+            if (animal != null && TameOrders.PetCommands?.Following(binding.Animal, binding.Character) == true)
+            { TameTravelFollowState.Forget(animal); continue; }
             if (animal != null) _stops.ClearForShutdown(animal, binding.ReclaimName.Length != 0 ? binding.ReclaimName : binding.Name);
         }
     }
-    private void Result(TameTravelActor peer, ZDO animal, TameOrder order)
+    private void Result(TameTravelActor peer, ZDO animal, TameOrder order, bool fromPet = false)
     {
         _diagnostics.Command(peer, "confirmed", order.ToString(), animal: animal.m_uid);
         string description = order == TameOrder.Follow ? "follow" : order == TameOrder.Stay ? "stay" : "portal wait";
         DiagnosticLog.Write(_log, "TameTravel", $"Confirmed {description} for {peer.Name}.");
         string label = PrefabRegistry.Current.Prefab(animal.GetPrefab())?.name ?? "Animal";
-        Feedback(peer, order == TameOrder.Follow ? label + " is following, including through portals; /nonono stops following." :
+        if (fromPet && TameOrders.PetCommands != null)
+            TameOrders.PetCommands.Confirmed(peer.Remote, peer.Character, animal.m_uid, order == TameOrder.Follow);
+        else Feedback(peer, order == TameOrder.Follow ? label + " is following, including through portals; /nonono stops following." :
             order == TameOrder.Stay ? label + " is staying; portal travel cancelled." : label + " is waiting; one nearby portal trip authorized.");
         _confirmed(peer, animal, order);
     }

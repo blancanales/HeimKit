@@ -20,7 +20,7 @@ internal sealed class TameTravelRules
     public TameTravelRules(IPlayerPresence presence)
     {
         _presence = presence;
-        foreach (string name in new[] { "Wolf", "Boar", "Lox", "Asksvin", "Hen", "Moose" })
+        foreach (string name in TameOrders.Adults)
         {
             var p = PrefabRegistry.Current.Prefab(name);
             var sync = PrefabRegistry.Component<ZSyncTransform>(p);
@@ -34,17 +34,9 @@ internal sealed class TameTravelRules
 
     public string? ActorRejection(TameTravelActor actor, out ZDO record, bool allowInterior = false)
     {
-        if (actor.Remote is ZNetPeer remote) return RemoteActorRejection(remote, out record, allowInterior);
+        if (actor.Remote is ZNetPeer remote) return TameCommandIdentity.Remote(_presence, remote, out record, allowInterior);
         record = actor.ResolveLocal()!;
-        if (record == null) return "character_not_ready";
-        if (!NativeCharacterHealth.IsAlive(record) || actor.Local!.IsDead()) return "character_not_alive";
-        if (!PlayerWorldScope.Finite(actor.Local.transform.position)) return "character_position_invalid";
-        if (!allowInterior && Character.InInterior(actor.Local.transform.position)) return "character_interior";
-        string name = actor.Name;
-        if (name.Length == 0 || record.GetString(ZDOVars.s_playerName) != name) return "character_name_mismatch";
-        foreach (var peer in _presence.Peers)
-            if (peer.IsReady() && peer.m_playerName == name) return "player_name_ambiguous";
-        return null;
+        return actor.Local == null ? "character_not_ready" : TameCommandIdentity.Local(_presence, actor.Local, record, allowInterior);
     }
     internal bool ConnectedName(string name) => ConnectedName(_presence, name);
     internal static bool ConnectedName(IPlayerPresence presence, string name)
@@ -52,57 +44,24 @@ internal sealed class TameTravelRules
         // A transport peer remains protected while loading, dead or respawning.
         // Unavailable presence is not evidence that an owner logged out.
         if (!presence.ConnectedCount.HasValue) return true;
-        if (LocalName() == name) return true;
+        if (TameCommandIdentity.LocalName() == name) return true;
         foreach (var peer in presence.Peers)
             if (string.Equals(peer.m_playerName, name, StringComparison.Ordinal)) return true;
         return false;
     }
     internal bool ConnectedActor(TameTravelActor actor)
     {
-        if (actor.IsLocal) return LocalName() != null;
+        if (actor.IsLocal) return TameCommandIdentity.LocalName() != null;
         if (!_presence.ConnectedCount.HasValue) return true;
         foreach (var current in _presence.Peers) if (ReferenceEquals(current, actor.Remote)) return true;
         return false;
     }
-    private string? RemoteActorRejection(ZNetPeer peer, out ZDO actor, bool allowInterior)
-    {
-        actor = null!;
-        bool present = false; int names = 0;
-        var peers = _presence.Peers;
-        for (int i = 0; i < peers.Count; i++)
-        {
-            if (ReferenceEquals(peers[i], peer)) present = true;
-            if (peers[i].IsReady() && string.Equals(peers[i].m_playerName, peer.m_playerName, StringComparison.Ordinal)) names++;
-        }
-        if (!peer.IsReady() || !present) return "peer_not_ready";
-        if (peer.m_characterID.IsNone()) return "character_not_ready";
-        var z = ZDOMan.instance.GetZDO(peer.m_characterID);
-        if (z == null || !z.IsValid()) return "character_missing";
-        if (z.GetOwner() != peer.m_uid) return "character_owner_changed";
-        if (!NativeCharacterHealth.IsAlive(z)) return "character_not_alive";
-        if (!PlayerWorldScope.Finite(z.GetPosition())) return "character_position_invalid";
-        if (!allowInterior && Character.InInterior(z.GetPosition())) return "character_interior";
-        if (string.IsNullOrEmpty(peer.m_playerName)) return "player_name_unavailable";
-        if (names != 1 || LocalName() == peer.m_playerName) return "player_name_ambiguous";
-        // Native saved following resolves this character name, not the chat-supplied UserInfo.
-        if (z.GetString(ZDOVars.s_playerName) != peer.m_playerName) return "character_name_mismatch";
-        actor = z; return null;
-    }
-    private static string? LocalName() =>
-        WorldSession.IsPlayerHosted(WorldSession.Identify(ZNet.instance)) ? Game.instance?.GetPlayerProfile()?.GetName() : null;
-
-    internal static readonly int AdultWolf = "Wolf".GetStableHashCode();
     public bool Animal(ZDO? z) => AnimalRejection(z) == null;
     public string? AnimalRejection(ZDO? z, bool allowInterior = false)
     {
-        if (z == null) return "animal_missing";
-        if (!z.IsValid()) return "animal_invalid";
-        if (!z.Persistent) return "animal_not_persistent";
-        if (!_animals.ContainsKey(z.GetPrefab())) return "animal_prefab_changed";
-        if (!z.GetBool(ZDOVars.s_tamed)) return "animal_not_tamed";
-        if (z.GetBool(ZDOVars.s_dead)) return "animal_dead";
-        if (z.GetLong(ZDOVars.s_user) != 0) return "animal_ridden";
-        if (!PlayerWorldScope.Finite(z.GetPosition())) return "animal_position_invalid";
+        var common = TameOrders.AnimalRejection(z);
+        if (common != null) return common;
+        if (!_animals.ContainsKey(z!.GetPrefab())) return "animal_prefab_changed";
         if (!allowInterior && Character.InInterior(z.GetPosition())) return "animal_interior";
         if (!NativeCharacterHealth.IsAlive(z)) return "animal_health_invalid";
         return Scale(z, out _) ? null : "animal_scale_unsupported";

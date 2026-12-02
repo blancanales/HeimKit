@@ -210,18 +210,18 @@ internal sealed class TameTravelGuestSummons : IDisposable
         long profile = player.GetLong(ZDOVars.s_playerID);
         if (profile == 0) return;
         var nearby = TameTravelRules.Nearby(point, SourceRecord);
-        // Reuse this bounded search to arm outdoor portal observation before a wolf's
+        // Reuse this bounded search to arm outdoor portal observation before a tame's
         // owner-local follow command has produced any HeimKit command binding.
         if (nearby != null && sample != null && sample.Character == peer.m_characterID &&
             sample.Traveller.Matches(peer) && !Character.InInterior(point))
         {
-            bool portal = false, wolf = false;
+            bool portal = false, follower = false;
             foreach (var z in nearby)
             {
                 int hash = z.GetPrefab();
                 portal |= hash == WoodPortal || hash == StonePortal;
-                wolf |= hash == TameTravelRules.AdultWolf && NearSource(z, point) && z.GetBool(ZDOVars.s_tamed);
-                if (portal && wolf) { sample.WolfApproachUntil = now + 2; break; }
+                follower |= TameOrders.Adult(z) && NearSource(z, point) && z.GetBool(ZDOVars.s_tamed) && z.GetString(ZDOVars.s_follow) == sample.Traveller.Name;
+                if (portal && follower) { sample.FollowerApproachUntil = now + 2; break; }
             }
         }
         if (nearby == null || !Candidates(nearby, peer, profile, point, remoteOwnersOnly: false))
@@ -292,7 +292,7 @@ internal sealed class TameTravelGuestSummons : IDisposable
     private bool SourceRecord(ZDO record, Vector3 point)
     {
         int hash = record.GetPrefab();
-        if (hash == TameTravelRules.AdultWolf || hash == TameTravelSummons.Skeleton || _commands.Bindings.ContainsKey(record.m_uid)) return true;
+        if ((TameOrders.Adult(record) && record.GetBool(ZDOVars.s_tamed)) || hash == TameTravelSummons.Skeleton || _commands.Bindings.ContainsKey(record.m_uid)) return true;
         if (hash == WoodPortal || hash == StonePortal) return (record.GetPosition() - point).sqrMagnitude <= 144;
         // A dungeon's exterior proxy can contain the interior exit far above its origin.
         return record.GetInt(ZDOVars.s_location) != 0;

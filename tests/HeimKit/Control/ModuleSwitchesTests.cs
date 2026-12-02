@@ -37,6 +37,7 @@ internal static class ModuleSwitchesTests
             (new HeimKit.Features.DoorKeeper.DoorKeeper(config, log, players), "Enabled DebugMode"),
             (new HeimKit.Features.ForestRenewal.ForestRenewal(config, log, players), "Enabled DebugMode ExcludeClearedGround"),
             (new HeimKit.Features.SeaSalvage.SeaSalvage(config, log, players), "Enabled DebugMode"),
+            (new HeimKit.Features.TameControls.TameControls(config, log, players), "Enabled PetFollowToggle DirectedAttack DebugMode"),
             (new HeimKit.Features.TameTravel.TameTravel(config, log, players), "Enabled DebugMode SummonTravel FollowSpacingEnabled"),
             (new HeimKit.Features.HeimMender.HeimMender(config, log, players), "Enabled DebugMode AutomaticEnabled"),
             (new HeimKit.Features.StationSupply.StationSupply(config, log, players), "Enabled DebugMode Smelters CharcoalKilns BlastFurnaces Windmills SpinningWheels EitrRefineries FrigidKilns ShieldGenerators Fermenters Obliterators"),
@@ -53,6 +54,7 @@ internal static class ModuleSwitchesTests
                 throw new Exception("Live debug binding mismatch for " + module.Name);
             var inPlaceKeys = module.Name switch
             {
+                "TameControls" => new[] { "PetFollowToggle", "DirectedAttack" },
                 "WeatherGuard" => new[] { "ProtectRain", "ProtectUnderwater" },
                 "SharedMap" => new[] { "PortalMarkerSync", "ResourceDiscoverPreviouslyExplored", "ResourceRemoveDepleted",
                     "DungeonDiscoverPreviouslyExplored", "AllowPlayerMapWrites", "SharePinCheckmarks" },

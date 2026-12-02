@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.7
+
+- **Added TameControls** This allows HeimKit client side user players pet an adult boar, hen, or unridden lox, asksvin or moose once to have it follow and again to have it stay. An on-screen message confirms each order similar to wolves native pet commands.
+- Aim at a hostile creature within 50 metres and press **Y** to send up to eight following wolves, lox, asksvin or moose within 20 metres of you. Press the key again to cancel. You can rebind it in F7. With directed attack enabled, a following asksvin can also keep fighting an enemy it senses within 50 metres of you. [TameControls guide](https://github.com/blancanales/HeimKit/blob/v0.2.7/docs/features/tame-controls.md)
+- **TameTravel** recognizes an existing follow order at a linked outdoor portal, including after you dismount an asksvin. Following tames and friendly skeletons give you more room with the new six-metre default stopping distance. Existing configurations keep their saved distances.
+- **F7 → Client Settings** now groups controls by feature.
+- **StationSupply** and other background features can resume after a raid area stays empty for the event’s full duration. Returning to an ongoing raid pauses those features again.
+- HeimKit supports **Valheim 1.0.32**, including hosts that require the audited game version.
+
 ## 0.2.6
 
 - Fixed the images on HeimKit’s Thunderstore Details page, including the feature overview and HeimDefender illustration.

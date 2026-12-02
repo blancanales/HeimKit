@@ -14,6 +14,7 @@ void Run(string name, Action action)
 Run("NativeAccessTests", NativeAccessTests.Run);
 Run("ApplicationIdentityTests", ApplicationIdentityTests.Run);
 Run("ControlProtocolTests", ControlProtocolTests.Run);
+Run("TameControlsProtocolTests", TameControlsProtocolTests.Run);
 Run("PlayerModerationTests", PlayerModerationTests.Run);
 Run("ControlRequestRulesTests", ControlRequestRulesTests.Run);
 Run("ModuleReapplyTests", ModuleReapplyTests.Run);

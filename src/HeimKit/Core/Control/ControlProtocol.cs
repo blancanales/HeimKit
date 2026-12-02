@@ -9,13 +9,14 @@ internal static class ControlProtocol
 {
     internal const string DiagnosticsGroup = "Server Diagnostics";
     internal const int Version = 2, MaxBytes = 16 * 1024, MaxEntries = 256;
+    internal const string GameplayHost = "HeimKit_GameplayHost1", GameplayProbe = "HeimKit_GameplayProbe1";
     internal const string Disabled = "HeimKit_Disabled";
     internal const string Identify = "HeimKit_Identify";
     internal const string Hello = "HeimKit_Hello", Set = "HeimKit_Set", State = "HeimKit_State";
     internal static readonly System.Collections.Generic.IReadOnlyList<string> ModuleNames = Array.AsReadOnly(new string[]
     {
         "InfiniteTorches", "WeatherGuard", "AFKNightWatch", "AFKRaidWatch", "SharedMap",
-        "DoorKeeper", "ForestRenewal", "SeaSalvage", "TameTravel", "HeimMender", "StationSupply", "HeimDefender"
+        "DoorKeeper", "ForestRenewal", "SeaSalvage", "TameControls", "TameTravel", "HeimMender", "StationSupply", "HeimDefender"
     });
     private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
 

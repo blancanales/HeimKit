@@ -14,7 +14,7 @@ Skeleton travel applies to every dungeon with a native doorway between the outsi
 
 As a guest, step away from the exit normally after the loading screen. The server uses your movement and the destination floor to confirm arrival. Two players can use the same entrance with their own followers. Administrators can turn off **Dead Raiser summon travel** under **F7 → Server Settings → TameTravel**, or set `SummonTravel = false` in the host configuration. The commands below apply to ordinary tames. See [summon and multiplayer limitations](../limitations.md#tametravel).
 
-An adult wolf following you through its normal Valheim interaction can accompany you through a linked outdoor portal as soon as the host sees you as its follow target. Each wolf must be within follower range of both you and the entrance. You do not need a separate chat or emote command. Wolf cubs become eligible after they mature and start following you.
+A supported adult tame following you can accompany you through a linked outdoor portal as soon as the host sees you as its follow target. Each animal must be within follower range of both you and the entrance. You do not need a separate chat or emote command. After dismounting, an asksvin can travel again once the host sees it following you.
 
 ## Commands
 
@@ -39,7 +39,9 @@ Stay confirmation waits for saved following, the server AI target and a refresh 
 
 ## Following distance
 
-`/comehere` starts following and requests server-controlled spacing. Wait for the private **Follow spacing active** message before relying on the adjusted distance. Smaller animals default to stopping four horizontal metres from you and resuming after five metres. A lox stops at least six metres away and resumes after eight metres, leaving room for its visible body. Larger configured distances and scaled collision bodies can increase these distances further. The final approach uses walking. Combat movement remains native. If the animal falls more than thirty-two metres behind, spacing is released; it starts again once the animal, still following you, is back within sixteen metres.
+`/comehere` starts following and requests server-controlled spacing. Wait for the private **Follow spacing active** message before relying on the adjusted distance. New configurations default to stopping six horizontal metres from you and resuming after eight metres. A lox stops at least six metres away and resumes after eight metres, leaving room for its visible body. Larger configured distances and scaled collision bodies can increase these distances further. The final approach uses walking. Combat movement remains native. If the animal falls more than thirty-two metres behind, spacing is released; it starts again once the animal, still following you, is back within sixteen metres.
+
+A HeimKit simulation owner can also stop an ordinary player-following tame or friendly skeleton at the configured stopping distance during native following. On a dedicated server, client-owned followers receive this spacing through a HeimKit client with host TameControls client support. On a vanilla server a HeimKit client uses six metres for followers it owns. Existing host configurations keep their saved distances.
 
 The server controls at most eight followers globally by default. `/nonono` stops following and cancels portal permission; `/wave` stops following while retaining one nearby portal trip. These commands release follow-spacing control. Stop takes priority over pending following; stay confirmation waits for native command state. While spacing is active, the server applies the stay itself before releasing control, so the stop is not lost to an ownership change. A nearby `/nonono` received during a following handoff cancels its portal permission immediately and queues the stop handshake after the reservation releases; private feedback distinguishes pending from confirmed stay. A confirmed following portal arrival resumes following and requests spacing again.
 
@@ -55,7 +57,7 @@ A private message identifies a detected portal attempt. Another message confirms
 
 A waiting animal remains stopped near its destination after arrival. Native stay/patrol can include local wandering; wait does not freeze physics or make an animal invulnerable. Following animals retain following behavior. Use stay to cancel waiting, or follow to resume walking with you.
 
-Follow permission spans successive portal trips in the current player session and ends on stay, wait, changed following, death, invalid identity, disconnect or character replacement. Reconnects and server restarts require a fresh `/comehere`; saved follow names do not recreate travel permission. Optional waiting consent lasts five minutes and authorizes one traversal; expiry or excessive movement from its waiting position cancels it. Player names must be unique. Native player portal restrictions remain in effect.
+Follow permission spans successive portal trips in the current player session and ends on stay, wait, changed following, death, invalid identity, disconnect or character replacement. For an outdoor portal the host can also verify a current native follow order at entry. This grants permission for that crossing alone. Optional waiting consent lasts five minutes and authorizes one traversal; expiry or excessive movement from its waiting position cancels it. Player names must be unique. Native player portal restrictions remain in effect.
 
 ## Configuration
 
@@ -70,8 +72,8 @@ Use `[TameTravel]` in `heimkit.cfg`. Defaults enabled. Existing settings are pre
 | DebugMode | false | Optional feature diagnostics through the shared debug policy. |
 | CommandRangeMeters | 8 | Follow/wait selection distance. Stay reaches your associated animals within 32 metres. |
 | FollowSpacingEnabled | true | Apply spacing using bounded server-owned following. |
-| FollowStopDistanceMeters | 4 | Horizontal stopping distance, enlarged for body clearance; lox use at least six metres. |
-| FollowResumeDistanceMeters | 5 | Resume distance, at least effective stop plus one metre; lox use at least eight metres and a two-metre gap. |
+| FollowStopDistanceMeters | 6 | Horizontal stopping distance, enlarged for body clearance; lox use at least six metres. |
+| FollowResumeDistanceMeters | 8 | Resume distance, at least effective stop plus one metre; lox use at least eight metres and a two-metre gap. |
 | MaxControlledFollowers | 8 | Global server-controlled follower limit. |
 | FollowerRangeMeters | 20 | Maximum ordinary tame distance from player and portal. |
 | SummonRangeMeters | 32 | Maximum Dead Raiser skeleton distance from summoner and entrance (5–32 metres). |

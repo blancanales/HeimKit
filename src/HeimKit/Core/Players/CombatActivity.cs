@@ -22,7 +22,10 @@ internal sealed class CombatActivity : IDisposable
     private readonly ReplicatedBattleTargets _replicated = new();
     private bool _replicatedFailed;
     private int _aiCursor;
-    private float _nextTargetSample, _lastTick;
+    private float _nextTargetSample, _lastTick, _nextRaidSample;
+    private readonly RaidPause _raid = new();
+    private static readonly Lazy<Func<RandEventSystem, RandomEvent, Vector3, bool>> InsideRaid = new(() =>
+        NativeAccess.Method<Func<RandEventSystem, RandomEvent, Vector3, bool>>(typeof(RandEventSystem), "IsInsideRandomEventArea", typeof(RandomEvent), typeof(Vector3)));
     private static readonly int Damage = "RPC_Damage".GetStableHashCode();
     private readonly PlayerContextDiagnostics? _context;
     internal CombatActivity(IPlayerPresence presence, PlayerRoutedMessages messages, ManualLogSource log, PlayerContextDiagnostics? context = null)
@@ -39,18 +42,22 @@ internal sealed class CombatActivity : IDisposable
     {
         ModuleScheduler.Current.ObserveTime(now);
         if (!ReferenceEquals(_world, ZDOMan.instance)) { Dispose(); _world = ZDOMan.instance; _failed = false; }
-        if (_presence.HasJoinedPlayers != true || !WorldServices.World) { Dispose(); return; }
+        if (!WorldServices.World) { Dispose(); return; }
+        if (_presence.HasJoinedPlayers != true)
+        {
+            // Preserve elapsed absence if everyone logs out and later rejoins the same world.
+            ResetObservers();
+            ObserveRaid(now);
+            return;
+        }
         // Raid detection remains available even if damage observation failed.
         ModuleScheduler.Current.Combat.Active(now); // expire/clear rolled-back damage evidence before sampling a raid
-        var events = RandEventSystem.instance;
-        ModuleScheduler.Current.Combat.SetRaid(events != null && events.GetCurrentRandomEvent() != null);
+        ObserveRaid(now);
         bool damage = false;
         if (!_failed)
         try
         {
             _lease ??= _messages.Subscribe(Observe, Failed);
-            // GetCurrentRandomEvent is the server's raid, unlike the local-player
-            // active-event/UI state. A paused/unattended raid still holds admission.
             var peers = _presence.Peers;
             foreach (var signal in _pending.Keys)
             {
@@ -105,15 +112,55 @@ internal sealed class CombatActivity : IDisposable
             }
         }
         _lastTick = now;
-        if (ModuleScheduler.Current.Combat.Raid) reason = "native_raid";
-        else if (reason == null && damage) reason = "observed_character_damage";
-        battle.Update(now, reason, matched);
+        if (reason == null && damage) reason = "observed_character_damage";
+        bool raid = ModuleScheduler.Current.Combat.Raid;
+        battle.Update(now, reason, matched, raid);
+        if (raid) reason = "native_raid";
         if (previous != battle.Active)
         {
             if (battle.Active)
                 DiagnosticLog.Write(_log, "HeimKit", $"Battle pause started. reason={reason} sampled_live_ai={inspected} matching_ai={matched} quiet_seconds=30{details}.");
             else LogEnd(now, battle.Requested ? "quiet" : "features_disabled");
         }
+    }
+
+    private void ObserveRaid(float now)
+    {
+        var events = RandEventSystem.instance;
+        var current = events != null ? events.GetCurrentRandomEvent() : null;
+        bool same = ReferenceEquals(current, _raid.Event);
+        if (current != null && same && now < _nextRaidSample && now >= _nextRaidSample - .5f)
+        {
+            ModuleScheduler.Current.Combat.SetRaid(_raid.Held);
+            return;
+        }
+        _nextRaidSample = now + .5f;
+        bool wasHeld = _raid.Held;
+        bool? occupied = current == null ? null : RaidOccupied(events!, current);
+        bool held = _raid.Update(current, now, current?.m_duration ?? 0, occupied);
+        ModuleScheduler.Current.Combat.SetRaid(held);
+        if (current != null && same && held != wasHeld)
+            DiagnosticLog.Write(_log, "HeimKit", $"Raid scheduling pause {(held ? "resumed" : "released")}. event={current.m_name} reason={(occupied == true ? "player_in_zone" : occupied == false ? "zone_empty" : "position_unknown")} native_duration_s={current.m_duration:F1}.");
+    }
+
+    private bool? RaidOccupied(RandEventSystem events, RandomEvent raid)
+    {
+        if (!_presence.ConnectedCount.HasValue || !PlayerWorldScope.Finite(raid.m_pos) || !(raid.m_eventRange > 0)) return null;
+        bool unknown = false;
+        if (!ZNet.instance.IsDedicated())
+        {
+            var player = Player.m_localPlayer;
+            if (player == null || !PlayerWorldScope.Finite(player.transform.position)) unknown = true;
+            else if (InsideRaid.Value(events, raid, player.transform.position)) return true;
+        }
+        foreach (var peer in _presence.Peers)
+        {
+            var record = peer.IsReady() && !peer.m_characterID.IsNone() ? _world?.GetZDO(peer.m_characterID) : null;
+            if (record == null || !record.IsValid() || record.GetOwner() != peer.m_uid || !PlayerWorldScope.Finite(record.GetPosition()))
+                unknown = true;
+            else if (InsideRaid.Value(events, raid, record.GetPosition())) return true;
+        }
+        return unknown ? (bool?)null : false;
     }
 
     // GetAllInstances returns the live native list. A remote AI replicates HaveTarget,
@@ -166,6 +213,13 @@ internal sealed class CombatActivity : IDisposable
         DiagnosticLog.Write(_log, "HeimKit", "Damage-based battle observation is unavailable; native raid pauses remain active. Cause: " + error.GetType().Name + ".", LogLevel.Warning);
     }
     public void Dispose()
+    {
+        _raid.Update(null, 0, 0, null);
+        _nextRaidSample = 0;
+        ResetObservers();
+    }
+
+    private void ResetObservers()
     {
         var scheduler = ModuleScheduler.Current;
         if (scheduler.Battle.Active) LogEnd(_lastTick, "session_ended");

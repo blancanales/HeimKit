@@ -30,6 +30,7 @@ public sealed partial class ControlPanelView
 
     private void ShowAdministration()
     {
+        ChoosingAttackKey = false;
         if (Moderation == null || _administration) return;
         if (!_clientSettings) _serverScrollPosition = _content.anchoredPosition;
         _clientSettings = false;

@@ -79,13 +79,13 @@ internal sealed class ControlPanelArtwork : IDisposable
 
     internal void PaintFeatureIcon(RectTransform rect, string name)
     {
-        if (name == ControlProtocol.DiagnosticsGroup)
+        if (name == ControlProtocol.DiagnosticsGroup || name == "General")
         {
             Paint(rect, 544, 312, 40, 34);
             return;
         }
 
-        int slot = Array.IndexOf(IconOrder, name);
+        int slot = Array.IndexOf(IconOrder, name == "TameControls" ? "TameTravel" : name);
         if (slot >= 0) Paint(rect, slot * 44, 312, 40, 34);
     }
 

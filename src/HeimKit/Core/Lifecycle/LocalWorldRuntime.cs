@@ -116,6 +116,9 @@ internal sealed class LocalWorldRuntime : IDisposable
         ModuleScheduler.Current.FrameBudgetMilliseconds = HostedFrameBudgetMilliseconds;
         _protection.ThrowIfFailed();
         _control = new ControlServer(controls!, _host, _players, _log, _version, policy, gameVersion, CanEdit);
+        try { _control.InstallIdentification(); }
+        catch (Exception error) { DiagnosticLog.Write(_log, "HeimKit", CoreLogTopics.Control,
+            "Guest client identification unavailable.", level: LogLevel.Warning, error: error); }
         Status = "Local world";
     }
 

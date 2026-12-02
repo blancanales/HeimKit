@@ -12,7 +12,7 @@ The [HeimKit Settings guide](docs/heimkit-settings.md) shows how to use **F7**. 
 
 *Server Settings in the F7 menu, as seen by a dedicated-server admin.*
 
-DoorKeeper, ForestRenewal, SeaSalvage, TameTravel, HeimMender, StationSupply and HeimDefender default enabled. Review their guides to choose which features to keep on. Existing configuration values are preserved; missing settings are added automatically. Install only one HeimKit plugin DLL.
+DoorKeeper, ForestRenewal, SeaSalvage, TameControls, TameTravel, HeimMender, StationSupply and HeimDefender default enabled. Review their guides to choose which features to keep on. Existing configuration values are preserved; missing settings are added automatically. Install only one HeimKit plugin DLL.
 
 Before enabling HeimKit, follow [world backups](docs/world-backups.md) and read [safety and limitations](docs/limitations.md).
 
@@ -81,9 +81,15 @@ Closes eligible player-built doors and gates after a delay once players clear th
 
 [Usage and settings](docs/features/door-keeper.md) · [Specification](docs/specs/door-keeper.md)
 
+### TameControls
+
+Pet an adult tame to toggle following, or aim at a hostile creature and press **Y** to send nearby following wolves, lox, asksvin and moose into combat. A second press cancels the order. Players need the HeimKit client to use these controls.
+
+[Usage and settings](docs/features/tame-controls.md) · [Specification](docs/specs/tame-controls.md)
+
 ### TameTravel
 
-Brings explicitly following or portal-waiting tamed wolves, boars, lox, asksvin, hens and moose along a validated trip between linked player-built portals outside dungeons. Following tames can also enter and leave dungeons when they fit through the doorway and have room to land. An adult wolf can travel using its normal follow command. At a portal inside a building, tames can land on an upper floor when there is enough support, headroom and space to walk out. Each tame keeps its identity and saved state. One follow command covers successive portal trips and following continues at the destination until stopped. Follow, stay and optional portal-wait commands have vanilla emote fallbacks. Explicit followers can use configurable stopping distance through bounded server control. Following Dead Raiser skeletons can accompany their summoner through portals and native dungeon entrances and exits, including vanilla guests on a HeimKit host. Defaults enabled.
+Brings explicitly following or portal-waiting tamed wolves, boars, lox, asksvin, hens and moose along a validated trip between linked player-built portals outside dungeons. Following tames can also enter and leave dungeons when they fit through the doorway and have room to land. At outdoor portals the host can recognize a supported adult tame already following you, including an asksvin after dismounting. At a portal inside a building, tames can land on an upper floor when there is enough support, headroom and space to walk out. Each tame keeps its identity and saved state. One follow command covers successive portal trips and following continues at the destination until stopped. Follow, stay and optional portal-wait commands have vanilla emote fallbacks. Explicit followers can use configurable stopping distance through bounded server control. Following Dead Raiser skeletons can accompany their summoner through portals and native dungeon entrances and exits, including vanilla guests on a HeimKit host. Defaults enabled.
 
 [Usage and settings](docs/features/tame-travel.md) · [Specification](docs/specs/tame-travel.md)
 
